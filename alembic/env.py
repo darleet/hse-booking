@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import PostgresSettings
-from app.db.base import Base
+from app.models import Base
 
 
 def migrate(connection: Connection) -> None:
