@@ -6,6 +6,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, Enum, ForeignKey, Index, func, text
+from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import CreatedAt, Entity
@@ -40,6 +41,13 @@ class Booking(Entity):
             "status = 'cancelled' OR "
             "(status IN ('confirmed', 'rejected')) = (decided_by IS NOT NULL)",
             name="ck_bookings_decision_status",
+        ),
+        # День выезда доступен для следующего заселения
+        ExcludeConstraint(
+            ("room_id", "="),
+            (text("daterange(check_in, check_out, '[)')"), "&&"),
+            where=text("status IN ('pending', 'confirmed')"),
+            name="ex_bookings_room_dates",
         ),
         Index(None, "user_id", "created_at"),
         Index(
