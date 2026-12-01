@@ -27,3 +27,20 @@ async def client(engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
             for table in reversed(Base.metadata.sorted_tables):
                 if table.name != "room_types":
                     await conn.execute(table.delete())
+
+
+async def sign_in(client, login, password="test-pass"):
+    credentials = {"login": login, "password": password}
+    result = await client.post(
+        "auth/register",
+        json={**credentials, "first_name": "Иван", "last_name": "Котов"},
+    )
+    assert result.status_code == 201, result.text
+    tokens = await client.post("auth/login", json=credentials)
+    assert tokens.status_code == 200, tokens.text
+    return {"Authorization": "Bearer " + tokens.json()["access_token"]}
+
+
+@pytest.fixture
+async def auth(client):
+    return await sign_in(client, "guest")
