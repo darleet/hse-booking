@@ -6,13 +6,13 @@ from datetime import UTC, datetime, timedelta
 import jwt
 from fastapi import HTTPException
 from pwdlib import PasswordHash
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import AuthSettings
 from app.models import User, UserSession
-from app.schemas.auth import Login, Register, Tokens
+from app.schemas.auth import ChangePassword, Login, Register, Tokens
 
 passwords = PasswordHash.recommended()
 key = AuthSettings().jwt_secret.get_secret_value()
@@ -96,3 +96,35 @@ async def authenticate(db: AsyncSession, token: str) -> UserSession:
     ):
         raise unauthorized()
     return session
+
+
+async def refresh(db: AsyncSession, token: str) -> Tokens:
+    session = await db.scalar(
+        select(UserSession)
+        .filter_by(token_hash=digest(token), revoked_at=None)
+        .with_for_update()
+    )
+    if not session or session.expires_at <= datetime.now(UTC):
+        raise unauthorized()
+    return await issue_tokens(db, session)
+
+
+async def change_password(
+    db: AsyncSession, user_id: int, data: ChangePassword
+) -> None:
+    user = await db.get(User, user_id, with_for_update=True)
+    if not await asyncio.to_thread(
+        passwords.verify,
+        data.current_password.get_secret_value(),
+        user.password_hash,
+    ):
+        raise unauthorized()
+    user.password_hash = await asyncio.to_thread(
+        passwords.hash, data.new_password.get_secret_value()
+    )
+    await db.execute(
+        update(UserSession)
+        .filter_by(user_id=user_id, revoked_at=None)
+        .values(revoked_at=datetime.now(UTC))
+    )
+    await db.commit()

@@ -28,3 +28,12 @@ class Tokens(Output):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+
+
+class Refresh(Input):
+    refresh_token: SecretStr = Field(min_length=1, max_length=256)
+
+
+class ChangePassword(Input):
+    current_password: Password
+    new_password: Password
