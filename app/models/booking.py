@@ -5,7 +5,15 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, Enum, ForeignKey, Index, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    Enum,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -26,6 +34,7 @@ class BookingStatus(StrEnum):
 class Booking(Entity):
     __tablename__ = "bookings"
     __table_args__ = (
+        CheckConstraint("guests_count > 0", name="ck_bookings_guests_count"),
         CheckConstraint("check_in < check_out", name="ck_bookings_dates"),
         CheckConstraint("created_at < expires_at", name="ck_bookings_expiry"),
         CheckConstraint(
@@ -59,6 +68,7 @@ class Booking(Entity):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     room_id: Mapped[int] = mapped_column(ForeignKey("rooms.id"), index=True)
+    guests_count: Mapped[int] = mapped_column(SmallInteger, default=1)
     check_in: Mapped[date]
     check_out: Mapped[date]
     price_per_night: Mapped[Decimal]

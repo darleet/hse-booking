@@ -99,3 +99,15 @@ def dates():
         check_in=start.isoformat(),
         check_out=(start + timedelta(days=3)).isoformat(),
     )
+
+
+@pytest.fixture
+def request_data(room_id, dates):
+    return dict(**dates, room_id=room_id, guests_count=2)
+
+
+@pytest.fixture
+async def reservation(client, auth, request_data):
+    result = await client.post("bookings", headers=auth, json=request_data)
+    assert result.status_code == 201, result.text
+    return result.json()

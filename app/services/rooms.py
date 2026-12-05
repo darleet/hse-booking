@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, time
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import Date, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager, joinedload
@@ -68,6 +68,24 @@ async def hotel_for_room(db: AsyncSession, room_id: int) -> int:
 
 
 async def save(db: AsyncSession, room: Room) -> Room:
+    if room.id:
+        with db.no_autoflush:
+            oversized = await db.scalar(
+                select(Booking.id)
+                .join(Room)
+                .join(Hotel)
+                .where(
+                    Booking.room_id == room.id,
+                    Booking.guests_count > room.capacity,
+                    Booking.check_out
+                    > func.timezone(Hotel.timezone, func.now()).cast(Date),
+                    Hotel.id == room.hotel_id,
+                    active_booking(datetime.now(UTC)),
+                )
+                .limit(1)
+            )
+        if oversized:
+            raise HTTPException(409, "Вместимость меньше числа гостей в брони")
     with db.no_autoflush:
         category = await db.get(RoomType, room.room_type_id)
     if not category:

@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.endpoints import auth, hotels, rooms
+from app.api.endpoints import auth, bookings, hotels, rooms
 
 router = APIRouter()
 router.include_router(auth.router)
@@ -14,3 +14,5 @@ async def health() -> dict[str, str]:
 router.include_router(hotels.router)
 
 router.include_router(rooms.router)
+
+router.include_router(bookings.router)
