@@ -83,7 +83,7 @@ async def test_different_rooms(db, booking, other_room):
 async def race_booking(db, booking, room):
     # Обе сессии должны видеть гостя и номер до первой заявки
     await db.commit()
-    user_id = booking.user_id
+    user_id, owner_id = booking.user_id, room.hotel.owner_id
     room_id, hotel_id = room.id, room.hotel_id
     yield booking
     await db.rollback()
@@ -91,7 +91,7 @@ async def race_booking(db, booking, room):
         await db.execute(delete(Booking).where(Booking.room_id == room_id))
         await db.execute(delete(Room).where(Room.id == room_id))
         await db.execute(delete(Hotel).where(Hotel.id == hotel_id))
-        await db.execute(delete(User).where(User.id == user_id))
+        await db.execute(delete(User).where(User.id.in_([user_id, owner_id])))
 
 
 async def finish_first(db, pid: int, commit: bool) -> None:

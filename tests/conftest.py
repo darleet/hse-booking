@@ -76,6 +76,7 @@ def guest() -> User:
 
 def make_hotel(name: str) -> Hotel:
     return Hotel(
+        owner=make_user(f"owner-{name}"),
         name=name,
         country="Россия",
         city="Казань",

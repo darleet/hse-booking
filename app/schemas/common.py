@@ -1,6 +1,12 @@
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 Id = Annotated[int, Field(gt=0, le=2**63 - 1)]
 Name = Annotated[
@@ -14,3 +20,25 @@ class Input(BaseModel):
 
 class Output(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+class Patch(Input):
+    @model_validator(mode="after")
+    def check_fields(self):
+        if not self.model_fields_set or any(
+            getattr(self, name) is None for name in self.model_fields_set
+        ):
+            raise ValueError("Укажите изменяемые поля без null")
+        return self
+
+
+class Pagination(Input):
+    limit: int = Field(default=20, ge=1, le=100)
+    offset: int = Field(default=0, ge=0, le=2**31 - 1)
+
+
+class Page[T](Output):
+    items: list[T]
+    total: int
+    limit: int
+    offset: int

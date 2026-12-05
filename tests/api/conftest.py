@@ -44,3 +44,26 @@ async def sign_in(client, login, password="test-pass"):
 @pytest.fixture
 async def auth(client):
     return await sign_in(client, "guest")
+
+
+@pytest.fixture
+async def owner(client):
+    return await sign_in(client, "owner")
+
+
+@pytest.fixture
+async def hotel_id(client, owner):
+    result = await client.post(
+        "hotels",
+        headers=owner,
+        json=dict(
+            name="Волна",
+            city="Казань",
+            country="Россия",
+            address="Ленина 10",
+            description="Парк",
+            timezone="Europe/Moscow",
+        ),
+    )
+    assert result.status_code == 201, result.text
+    return result.json()["id"]
