@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import date, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -67,3 +68,34 @@ async def hotel_id(client, owner):
     )
     assert result.status_code == 201, result.text
     return result.json()["id"]
+
+
+@pytest.fixture
+async def room_data(client):
+    types = (await client.get("room-types")).json()["items"]
+    return dict(
+        number="101",
+        room_type_id=types[0]["id"],
+        floor=1,
+        capacity=3,
+        price_per_night="2500.50",
+        description="С балконом",
+    )
+
+
+@pytest.fixture
+async def room_id(client, owner, hotel_id, room_data):
+    result = await client.post(
+        f"manager/hotels/{hotel_id}/rooms", json=room_data, headers=owner
+    )
+    assert result.status_code == 201, result.text
+    return result.json()["id"]
+
+
+@pytest.fixture
+def dates():
+    start = date.today() + timedelta(days=10)
+    return dict(
+        check_in=start.isoformat(),
+        check_out=(start + timedelta(days=3)).isoformat(),
+    )
