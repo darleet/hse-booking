@@ -9,7 +9,9 @@ from sqlalchemy.orm import contains_eager
 
 from app.models import Booking, Hotel, Room
 from app.models import BookingStatus as Status
-from app.schemas.booking import BookingCreate, BookingFilter
+from app.schemas.booking import BookingCreate, BookingFilter, BookingPatch
+from app.schemas.room import Stay
+from app.services.common import apply_changes
 from app.services.hotels import get_hotel
 from app.services.rooms import CHECK_IN, available, hotel_for_room
 
@@ -115,3 +117,75 @@ async def create(
         expires_at=expires_at,
     )
     return await save(db, booking)
+
+
+async def locked_booking(
+    db: AsyncSession, booking_id: int, user_id: int
+) -> Booking:
+    hotel_id = await db.scalar(
+        select(Room.hotel_id)
+        .join(Booking)
+        .where(Booking.id == booking_id, Booking.user_id == user_id)
+    )
+    if not hotel_id:
+        raise HTTPException(404, "Бронь не найдена")
+    await get_hotel(db, hotel_id, lock=True)
+    booking = await detail(
+        db, bookings().with_for_update(of=Booking), booking_id
+    )
+    now = datetime.now(UTC)
+    if (
+        booking.status not in (Status.PENDING, Status.CONFIRMED)
+        or booking.status == Status.PENDING
+        and booking.expires_at <= now
+        or arrival(booking.check_in, booking.room.hotel) <= now
+    ):
+        raise HTTPException(409, "Эту бронь уже нельзя изменить")
+    return booking
+
+
+async def edit(
+    db: AsyncSession, booking: Booking, data: BookingPatch
+) -> Booking:
+    changes = {
+        key: value
+        for key, value in data.model_dump(exclude_unset=True).items()
+        if getattr(booking, key) != value
+    }
+    if not changes:
+        return booking
+    check_in = changes.get("check_in", booking.check_in)
+    check_out = changes.get("check_out", booking.check_out)
+    if check_in >= check_out:
+        raise HTTPException(422, "Выезд должен быть позже заезда")
+    stay = Stay(
+        check_in=check_in,
+        check_out=check_out,
+        guests_count=data.guests_count or booking.guests_count,
+    )
+    now = datetime.now(UTC)
+    expires_at = deadline(check_in, booking.room.hotel, now)
+    if booking.status == Status.PENDING:
+        expires_at = min(expires_at, booking.expires_at)
+    query = available(stay, now, exclude=booking.id).where(
+        Room.id == booking.room_id
+    )
+    if not await db.scalar(query):
+        raise HTTPException(409, "Номер недоступен")
+    await db.execute(
+        expire_due(now).where(
+            Booking.room_id == booking.room_id, Booking.id != booking.id
+        )
+    )
+    if "check_in" in changes or "check_out" in changes:
+        booking.price_per_night = booking.room.price_per_night
+    apply_changes(booking, changes)
+    booking.status = Status.PENDING
+    booking.expires_at = expires_at
+    booking.decided_by = booking.decided_at = None
+    return await save(db, booking)
+
+
+async def cancel(db: AsyncSession, booking: Booking) -> None:
+    booking.status = Status.CANCELLED
+    await db.commit()

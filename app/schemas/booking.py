@@ -4,8 +4,8 @@ from decimal import Decimal
 from pydantic import computed_field, model_validator
 
 from app.models import BookingStatus
-from app.schemas.common import Id, Output, Pagination
-from app.schemas.room import RoomInfo, Stay
+from app.schemas.common import Id, Output, Pagination, Patch
+from app.schemas.room import Count, RoomInfo, Stay
 
 
 class BookingCreate(Stay):
@@ -68,3 +68,9 @@ class BookingInfo(Output):
     @property
     def total_price(self) -> Decimal:
         return self.price_per_night * (self.check_out - self.check_in).days
+
+
+class BookingPatch(Patch):
+    check_in: date | None = None
+    check_out: date | None = None
+    guests_count: Count | None = None
