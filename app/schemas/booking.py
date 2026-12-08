@@ -1,10 +1,11 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import computed_field, model_validator
 
 from app.models import BookingStatus
-from app.schemas.common import Id, Output, Pagination, Patch
+from app.schemas.common import Id, Input, Output, Pagination, Patch
 from app.schemas.room import Count, RoomInfo, Stay
 
 
@@ -74,3 +75,7 @@ class BookingPatch(Patch):
     check_in: date | None = None
     check_out: date | None = None
     guests_count: Count | None = None
+
+
+class Decision(Input):
+    status: Literal[BookingStatus.CONFIRMED, BookingStatus.REJECTED]

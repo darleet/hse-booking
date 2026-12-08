@@ -12,7 +12,7 @@ from app.models import BookingStatus as Status
 from app.schemas.booking import BookingCreate, BookingFilter, BookingPatch
 from app.schemas.room import Stay
 from app.services.common import apply_changes
-from app.services.hotels import get_hotel
+from app.services.hotels import get_hotel, managed_by
 from app.services.rooms import CHECK_IN, available, hotel_for_room
 
 
@@ -189,3 +189,30 @@ async def edit(
 async def cancel(db: AsyncSession, booking: Booking) -> None:
     booking.status = Status.CANCELLED
     await db.commit()
+
+
+def managed(user_id: int):
+    return bookings().where(Hotel.deleted_at.is_(None), managed_by(user_id))
+
+
+async def decide(
+    db: AsyncSession, booking_id: int, user_id: int, status: Status
+) -> Booking:
+    hotel_id = await db.scalar(
+        select(Room.hotel_id).join(Booking).where(Booking.id == booking_id)
+    )
+    if not hotel_id:
+        raise HTTPException(404, "Бронь не найдена")
+    await get_hotel(db, hotel_id, lock=True)
+    booking = await detail(
+        db, managed(user_id).with_for_update(of=Booking), booking_id
+    )
+    if booking.user_id == user_id:
+        raise HTTPException(403, "Нельзя принять решение по своей брони")
+    now = datetime.now(UTC)
+    if booking.status != Status.PENDING or booking.expires_at <= now:
+        raise HTTPException(409, "Бронь больше не ожидает решения")
+    booking.status = status
+    booking.decided_by = user_id
+    booking.decided_at = now
+    return await save(db, booking)
