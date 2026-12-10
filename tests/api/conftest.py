@@ -8,10 +8,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.db.session import get_db
 from app.main import app
 from app.models import Base
+from app.services import events
 
 
 @pytest.fixture
-async def client(engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
+async def client(
+    engine: AsyncEngine, monkeypatch
+) -> AsyncIterator[AsyncClient]:
+    monkeypatch.setattr(events, "redis", None)
+
     async def test_db():
         async with AsyncSession(engine, expire_on_commit=False) as session:
             yield session

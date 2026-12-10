@@ -11,6 +11,7 @@ from app.models import Booking, Hotel, Room
 from app.models import BookingStatus as Status
 from app.schemas.booking import BookingCreate, BookingFilter, BookingPatch
 from app.schemas.room import Stay
+from app.services import events
 from app.services.common import apply_changes
 from app.services.hotels import get_hotel, managed_by
 from app.services.rooms import CHECK_IN, available, hotel_for_room
@@ -72,7 +73,16 @@ async def detail(db: AsyncSession, query, booking_id: int) -> Booking:
     return booking
 
 
-async def save(db: AsyncSession, booking: Booking) -> Booking:
+async def save(db: AsyncSession, booking: Booking, action: str) -> Booking:
+    expired_ids = []
+    if action in ("created", "updated"):
+        statement = expire_due(datetime.now(UTC)).where(
+            Booking.room_id == booking.room_id, Booking.id != booking.id
+        )
+        with db.no_autoflush:
+            expired_ids = (
+                await db.scalars(statement.returning(Booking.id))
+            ).all()
     db.add(booking)
     try:
         await db.flush()
@@ -85,6 +95,10 @@ async def save(db: AsyncSession, booking: Booking) -> Booking:
         db, bookings().execution_options(populate_existing=True), booking.id
     )
     await db.commit()
+    for item in expired_ids:
+        await events.notify(item, "expired")
+    timer = result.expires_at if result.status == Status.PENDING else None
+    await events.notify(result.id, action, timer)
     return result
 
 
@@ -106,7 +120,6 @@ async def create(
     )
     if not room:
         raise HTTPException(409, "Нет доступного номера")
-    await db.execute(expire_due(now).where(Booking.room_id == room.id))
     booking = Booking(
         room_id=room.id,
         user_id=user_id,
@@ -116,7 +129,7 @@ async def create(
         price_per_night=room.price_per_night,
         expires_at=expires_at,
     )
-    return await save(db, booking)
+    return await save(db, booking, "created")
 
 
 async def locked_booking(
@@ -172,23 +185,19 @@ async def edit(
     )
     if not await db.scalar(query):
         raise HTTPException(409, "Номер недоступен")
-    await db.execute(
-        expire_due(now).where(
-            Booking.room_id == booking.room_id, Booking.id != booking.id
-        )
-    )
     if "check_in" in changes or "check_out" in changes:
         booking.price_per_night = booking.room.price_per_night
     apply_changes(booking, changes)
     booking.status = Status.PENDING
     booking.expires_at = expires_at
     booking.decided_by = booking.decided_at = None
-    return await save(db, booking)
+    return await save(db, booking, "updated")
 
 
 async def cancel(db: AsyncSession, booking: Booking) -> None:
     booking.status = Status.CANCELLED
     await db.commit()
+    await events.notify(booking.id, "cancelled")
 
 
 def managed(user_id: int):
@@ -215,4 +224,4 @@ async def decide(
     booking.status = status
     booking.decided_by = user_id
     booking.decided_at = now
-    return await save(db, booking)
+    return await save(db, booking, status.value)

@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.router import router
 from app.db.session import engine
+from app.services import events
 
 
 @asynccontextmanager
@@ -13,6 +14,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        if events.redis is not None:
+            await events.redis.aclose()
         await engine.dispose()
 
 
