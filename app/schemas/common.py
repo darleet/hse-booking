@@ -5,6 +5,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 
@@ -16,6 +17,13 @@ Name = Annotated[
 
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*")
+    @classmethod
+    def validate_text(cls, value):
+        if isinstance(value, str) and "\x00" in value:
+            raise ValueError("Текст содержит нулевой байт")
+        return value
 
 
 class Output(BaseModel):

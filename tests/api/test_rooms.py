@@ -36,6 +36,7 @@ async def test_search(client, room_id, hotel_id, owner, room_data, dates):
     for extra in [
         dict(check_in=dates["check_out"]),
         dict(sort="wrong"),
+        dict(city="A\x00B"),
         dict(max_price=1),
         dict(guests_count=0),
     ]:
