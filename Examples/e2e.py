@@ -46,17 +46,23 @@ async def setup_hotel(client, owner):
     )
     types = await request(client, "GET", "room-types")
     category = next(t for t in types["items"] if t["code"] == "double")
+    return await add_room(
+        client, owner, hotel["id"], category["id"], "101", 3500
+    )
+
+
+async def add_room(client, owner, hotel_id, type_id, number, price):
     return await request(
         client,
         "POST",
-        f"manager/hotels/{hotel['id']}/rooms",
+        f"manager/hotels/{hotel_id}/rooms",
         owner,
         json=dict(
-            number="101",
+            number=number,
             floor=1,
             capacity=2,
-            room_type_id=category["id"],
-            price_per_night="3500.00",
+            room_type_id=type_id,
+            price_per_night=price,
             description="С балконом",
         ),
     )
@@ -158,11 +164,50 @@ async def change_booking(client):
     assert (await request(client, "GET", "rooms", params=params))["total"] == 1
 
 
+async def recommended_room(client):
+    _, owner = await register(client)
+    _, auth = await register(client)
+    viewed = await setup_hotel(client, owner)
+    hotel_id = viewed["hotel"]["id"]
+    type_id = viewed["room_type"]["id"]
+    cheap = await add_room(client, owner, hotel_id, type_id, "102", 1500)
+    similar = await add_room(client, owner, hotel_id, type_id, "103", 3600)
+    start = date.today() + timedelta(days=7)
+    stay = dict(
+        check_in=start.isoformat(),
+        check_out=(start + timedelta(days=2)).isoformat(),
+        guests_count=2,
+    )
+    params = dict(**stay, hotel_id=hotel_id)
+    before = await request(
+        client, "GET", "recommendations", auth, params=params
+    )
+    assert before["items"][0] == cheap
+    await request(client, "GET", f"rooms/{viewed['id']}", auth)
+    after = await request(
+        client, "GET", "recommendations", auth, params=params
+    )
+    assert after["items"] == [similar, cheap]
+    booking = await request(
+        client,
+        "POST",
+        "bookings",
+        auth,
+        json=dict(**stay, room_id=after["items"][0]["id"]),
+    )
+    assert booking["room"] == similar and booking["total_price"] == "7200.00"
+    await confirm(client, owner, f"bookings/{booking['id']}")
+    remaining = await request(
+        client, "GET", "recommendations", auth, params=params
+    )
+    assert remaining["items"] == [cheap]
+
+
 async def main(url):
     async with AsyncClient(
         base_url=url.rstrip("/") + "/api/v1/", timeout=15
     ) as client:
-        for scenario in (exact_room, change_booking):
+        for scenario in (exact_room, change_booking, recommended_room):
             await scenario(client)
             print(scenario.__name__, "OK")
 
