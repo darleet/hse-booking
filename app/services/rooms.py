@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager, joinedload
 
 from app.models import Booking, Hotel, Room, RoomType
-from app.schemas.room import Search, Stay
+from app.schemas.room import RoomFilters, Search, Stay
 from app.services.hotels import active_booking, managed_hotel
 
 CHECK_IN = time(14)
@@ -40,7 +40,7 @@ def available(stay: Stay, now: datetime, exclude: int | None = None):
     )
 
 
-def search(params: Search):
+def filtered(params: RoomFilters):
     query = available(params, datetime.now(UTC))
     for column, value in [
         (Hotel.country, params.country),
@@ -55,7 +55,12 @@ def search(params: Search):
         query = query.where(price >= params.min_price)
     if params.max_price:
         query = query.where(price <= params.max_price)
-    return query.order_by(
+    return query
+
+
+def search(params: Search):
+    price = Room.price_per_night
+    return filtered(params).order_by(
         price if params.sort == "price_asc" else price.desc(), Room.id
     )
 

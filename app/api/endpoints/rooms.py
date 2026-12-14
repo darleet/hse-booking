@@ -6,8 +6,15 @@ from sqlalchemy import select
 from app.api.dependencies import DB, Current, OptionalSession
 from app.models import Room, RoomType, RoomView
 from app.schemas.common import Id, Page, Pagination
-from app.schemas.room import RoomCreate, RoomInfo, RoomPatch, Search, TypeInfo
-from app.services import rooms
+from app.schemas.room import (
+    RoomCreate,
+    RoomFilters,
+    RoomInfo,
+    RoomPatch,
+    Search,
+    TypeInfo,
+)
+from app.services import recommendations, rooms
 from app.services.common import apply_changes, paginate
 from app.services.hotels import managed_hotel
 
@@ -23,6 +30,14 @@ async def types(db: DB, params: Annotated[Pagination, Query()]):
 @router.get("/rooms", response_model=Page[RoomInfo])
 async def search(db: DB, params: Annotated[Search, Query()]):
     return await paginate(db, rooms.search(params), params)
+
+
+@router.get("/recommendations", response_model=Page[RoomInfo])
+async def recommend(
+    db: DB, session: Current, params: Annotated[RoomFilters, Query()]
+):
+    query = recommendations.ranked_rooms(params, session.user_id)
+    return await paginate(db, query, params)
 
 
 @router.get("/rooms/{room_id}", response_model=RoomInfo)

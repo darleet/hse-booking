@@ -65,7 +65,7 @@ class Stay(Input):
         return self
 
 
-class Search(Stay, Pagination):
+class RoomFilters(Stay, Pagination):
     guests_count: Count = 1
     country: Name | None = None
     city: Name | None = None
@@ -73,7 +73,6 @@ class Search(Stay, Pagination):
     room_type_id: Id | None = None
     min_price: Price | None = None
     max_price: Price | None = None
-    sort: Literal["price_asc", "price_desc"] = "price_asc"
 
     @model_validator(mode="after")
     def check_prices(self):
@@ -84,3 +83,7 @@ class Search(Stay, Pagination):
         ):
             raise ValueError("Неверный диапазон цен")
         return self
+
+
+class Search(RoomFilters):
+    sort: Literal["price_asc", "price_desc"] = "price_asc"
