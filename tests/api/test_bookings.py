@@ -95,7 +95,15 @@ async def test_edit_tariff(client, auth, owner, reservation, room_id, dates):
     assert (
         await client.patch(path, headers=auth, json=dates)
     ).status_code == 409
-    assert (await client.get("rooms", params=dates)).json()["total"] == 1
+    available = await client.get("rooms", params=dates)
+    assert [r["id"] for r in available.json()["items"]] == [room_id]
+    assert (
+        await client.post(
+            "bookings",
+            headers=auth,
+            json=dict(**dates, room_id=room_id, guests_count=1),
+        )
+    ).status_code == 201
 
 
 async def test_edit_conflicts(client, auth, owner, reservation, request_data):
