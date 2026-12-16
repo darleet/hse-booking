@@ -28,14 +28,23 @@ async def test_hotel_permissions(client, owner, auth, hotel_id):
     assert (
         await client.patch(path, headers=auth, json=change)
     ).status_code == 200
-    assert (
-        await client.delete(f"{url}/{user['id']}", headers=owner)
-    ).status_code == 204
+    for status in (204, 404):
+        result = await client.delete(f"{url}/{user['id']}", headers=owner)
+        assert result.status_code == status
+    assert (await client.get(url, headers=owner)).json()["items"] == []
     assert (
         await client.patch(path, headers=auth, json=change)
     ).status_code == 403
     assert (await client.delete(path, headers=owner)).status_code == 204
     assert (await client.get(f"hotels/{hotel_id}")).status_code == 404
+    assert (await client.get("hotels")).json()["total"] == 0
+
+
+async def test_unknown_timezone(client, owner, hotel_data):
+    data = hotel_data | {"timezone": "Europe/Unknown"}
+    result = await client.post("hotels", headers=owner, json=data)
+    assert result.status_code == 422
+    assert result.json()["detail"][0]["loc"] == ["body", "timezone"]
     assert (await client.get("hotels")).json()["total"] == 0
 
 

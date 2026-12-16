@@ -58,19 +58,20 @@ async def owner(client):
 
 
 @pytest.fixture
-async def hotel_id(client, owner):
-    result = await client.post(
-        "hotels",
-        headers=owner,
-        json=dict(
-            name="Волна",
-            city="Казань",
-            country="Россия",
-            address="Ленина 10",
-            description="Парк",
-            timezone="Europe/Moscow",
-        ),
+def hotel_data():
+    return dict(
+        name="Волна",
+        city="Казань",
+        country="Россия",
+        address="Ленина 10",
+        description="Парк",
+        timezone="Europe/Moscow",
     )
+
+
+@pytest.fixture
+async def hotel_id(client, owner, hotel_data):
+    result = await client.post("hotels", headers=owner, json=hotel_data)
     assert result.status_code == 201, result.text
     return result.json()["id"]
 

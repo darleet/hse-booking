@@ -48,6 +48,19 @@ async def test_search(client, room_id, hotel_id, owner, room_data, dates):
         ).status_code == 422
 
 
+async def test_unknown_room_type(client, owner, hotel_id, room_data, room_id):
+    path = f"manager/hotels/{hotel_id}/rooms"
+    original = (await client.get(path, headers=owner)).json()
+    changes = {"room_type_id": 2**63 - 1, "number": "202"}
+    result = await client.post(path, headers=owner, json=room_data | changes)
+    assert result.status_code == 422
+    result = await client.patch(
+        f"manager/rooms/{room_id}", headers=owner, json=changes
+    )
+    assert result.status_code == 422
+    assert (await client.get(path, headers=owner)).json() == original
+
+
 async def test_boolean_room_fields(
     client, owner, hotel_id, room_data, room_id
 ):
