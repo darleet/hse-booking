@@ -59,6 +59,10 @@ async def test_selection(
 async def test_invalid_booking(client, auth, request_data, db):
     for changes, status in [
         (dict(hotel_id=1), 422),
+        (dict(room_id=True), 422),
+        (dict(guests_count=True), 422),
+        (dict(room_id=None, hotel_id=True, room_type_id=1), 422),
+        (dict(room_id=None, hotel_id=1, room_type_id=True), 422),
         (dict(price_per_night=10), 422),
         (dict(guests_count=4), 409),
         (dict(check_in="2000-01-01"), 422),
@@ -68,6 +72,21 @@ async def test_invalid_booking(client, auth, request_data, db):
         )
         assert result.status_code == status
     assert await db.scalar(select(Booking)) is None
+
+
+async def test_boolean_guests_preserve_confirmation(
+    client, auth, owner, reservation
+):
+    path = f"bookings/{reservation['id']}"
+    confirmed = await client.patch(
+        f"manager/{path}", headers=owner, json={"status": "confirmed"}
+    )
+    assert confirmed.status_code == 200
+    result = await client.patch(
+        path, headers=auth, json={"guests_count": True}
+    )
+    assert result.status_code == 422
+    assert (await client.get(path, headers=auth)).json() == confirmed.json()
 
 
 async def test_edit_tariff(client, auth, owner, reservation, room_id, dates):

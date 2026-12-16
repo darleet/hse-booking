@@ -2,16 +2,26 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import BeforeValidator, Field, StringConstraints, model_validator
 
-from app.schemas.common import Id, Input, Name, Output, Pagination, Patch
+from app.schemas.common import (
+    Id,
+    Input,
+    Name,
+    Output,
+    Pagination,
+    Patch,
+    reject_bool,
+)
 from app.schemas.hotel import HotelInfo
 
 Number = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)
 ]
-Floor = Annotated[int, Field(ge=-32768, le=32767)]
-Count = Annotated[int, Field(ge=1, le=32767)]
+Floor = Annotated[
+    int, Field(ge=-32768, le=32767), BeforeValidator(reject_bool)
+]
+Count = Annotated[int, Field(ge=1, le=32767), BeforeValidator(reject_bool)]
 Price = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
 
 

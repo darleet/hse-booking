@@ -2,6 +2,7 @@ from typing import Annotated
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StringConstraints,
@@ -9,7 +10,14 @@ from pydantic import (
     model_validator,
 )
 
-Id = Annotated[int, Field(gt=0, le=2**63 - 1)]
+
+def reject_bool(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("Ожидается целое число")
+    return value
+
+
+Id = Annotated[int, Field(gt=0, le=2**63 - 1), BeforeValidator(reject_bool)]
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]

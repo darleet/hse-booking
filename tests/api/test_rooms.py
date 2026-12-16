@@ -45,6 +45,25 @@ async def test_search(client, room_id, hotel_id, owner, room_data, dates):
         ).status_code == 422
 
 
+async def test_boolean_room_fields(
+    client, owner, hotel_id, room_data, room_id
+):
+    path = f"rooms/{room_id}"
+    original = (await client.get(path)).json()
+    for field in ("floor", "capacity", "room_type_id"):
+        result = await client.post(
+            f"manager/hotels/{hotel_id}/rooms",
+            headers=owner,
+            json=room_data | {"number": "202", field: True},
+        )
+        assert result.status_code == 422
+        result = await client.patch(
+            f"manager/{path}", headers=owner, json={field: True}
+        )
+        assert result.status_code == 422
+    assert (await client.get(path)).json() == original
+
+
 async def test_room_access(client, auth, owner, room_id, hotel_id, db, dates):
     path = f"rooms/{room_id}"
     for headers in ({}, auth):
