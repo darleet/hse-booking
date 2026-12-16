@@ -74,22 +74,22 @@ async def hotel_for_room(db: AsyncSession, room_id: int) -> int:
 
 async def save(db: AsyncSession, room: Room) -> Room:
     if room.id:
+        now = datetime.now(UTC)
         with db.no_autoflush:
-            oversized = await db.scalar(
-                select(Booking.id)
+            max_guests = await db.scalar(
+                select(func.max(Booking.guests_count))
                 .join(Room)
                 .join(Hotel)
                 .where(
                     Booking.room_id == room.id,
-                    Booking.guests_count > room.capacity,
                     Booking.check_out
-                    > func.timezone(Hotel.timezone, func.now()).cast(Date),
-                    Hotel.id == room.hotel_id,
-                    active_booking(datetime.now(UTC)),
+                    > func.timezone(Hotel.timezone, now).cast(Date),
+                    active_booking(now),
                 )
-                .limit(1)
             )
-        if oversized:
+        if max_guests is not None and not room.is_active:
+            raise HTTPException(409, "У номера есть действующие бронирования")
+        if max_guests is not None and max_guests > room.capacity:
             raise HTTPException(409, "Вместимость меньше числа гостей в брони")
     with db.no_autoflush:
         category = await db.get(RoomType, room.room_type_id)

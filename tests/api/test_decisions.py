@@ -1,5 +1,6 @@
 import asyncio
 
+from app.models import Room
 from tests.api.conftest import sign_in
 
 
@@ -62,3 +63,16 @@ async def test_self_confirmation(client, owner, request_data):
     assert (
         await client.patch(path, headers=owner, json=dict(status="confirmed"))
     ).status_code == 403
+
+
+async def test_decision_for_inactive_room(client, owner, reservation, db):
+    # До запрета отключения в базе могли остаться такие заявки
+    room = await db.get(Room, reservation["room"]["id"])
+    room.is_active = False
+    await db.commit()
+    path = f"manager/bookings/{reservation['id']}"
+    for status, expected in [("confirmed", 409), ("rejected", 200)]:
+        result = await client.patch(
+            path, headers=owner, json={"status": status}
+        )
+        assert result.status_code == expected

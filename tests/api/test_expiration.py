@@ -30,6 +30,16 @@ async def make_due(db, booking_id):
     await db.commit()
 
 
+async def test_disable_after_deadline(client, owner, reservation, db):
+    await make_due(db, reservation["id"])
+    result = await client.patch(
+        f"manager/rooms/{reservation['room']['id']}",
+        headers=owner,
+        json={"is_active": False},
+    )
+    assert result.status_code == 200 and not result.json()["is_active"]
+
+
 async def test_missed_timer(
     client, reservation, auth, request_data, db, owner, dates
 ):

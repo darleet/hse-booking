@@ -221,6 +221,10 @@ async def decide(
     now = datetime.now(UTC)
     if booking.status != Status.PENDING or booking.expires_at <= now:
         raise HTTPException(409, "Бронь больше не ожидает решения")
+    if status == Status.CONFIRMED and not booking.room.is_active:
+        raise HTTPException(
+            409, "Нельзя подтвердить бронь отключенного номера"
+        )
     booking.status = status
     booking.decided_by = user_id
     booking.decided_at = now

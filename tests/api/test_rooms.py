@@ -1,6 +1,9 @@
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
 from sqlalchemy import select
 
-from app.models import RoomView
+from app.models import Booking, RoomView
 
 
 async def test_search(client, room_id, hotel_id, owner, room_data, dates):
@@ -80,3 +83,47 @@ async def test_room_access(client, auth, owner, room_id, hotel_id, db, dates):
         f"manager/hotels/{hotel_id}/rooms", headers=owner
     )
     assert not result.json()["items"][0]["is_active"]
+
+
+async def test_disable_booked_room(client, owner, auth, reservation):
+    room = reservation["room"]
+    path = f"rooms/{room['id']}"
+    booking = f"bookings/{reservation['id']}"
+    changes = {"is_active": False, "price_per_night": 5000}
+    for status in ("pending", "confirmed"):
+        if status == "confirmed":
+            result = await client.patch(
+                f"manager/{booking}", headers=owner, json={"status": status}
+            )
+            assert result.status_code == 200
+        result = await client.patch(
+            f"manager/{path}", headers=owner, json=changes
+        )
+        assert result.status_code == 409
+        assert (await client.get(path)).json() == room
+        assert (await client.get(booking, headers=auth)).json()[
+            "status"
+        ] == status
+
+    assert (await client.delete(booking, headers=auth)).status_code == 204
+    result = await client.patch(f"manager/{path}", headers=owner, json=changes)
+    assert result.status_code == 200 and not result.json()["is_active"]
+
+
+async def test_disable_on_checkout(client, owner, reservation, db):
+    room = reservation["room"]
+    result = await client.patch(
+        f"manager/bookings/{reservation['id']}",
+        headers=owner,
+        json={"status": "confirmed"},
+    )
+    assert result.status_code == 200
+    booking = await db.get(Booking, reservation["id"])
+    today = datetime.now(ZoneInfo(room["hotel"]["timezone"])).date()
+    booking.check_in = today - timedelta(days=1)
+    booking.check_out = today
+    await db.commit()
+    result = await client.patch(
+        f"manager/rooms/{room['id']}", headers=owner, json={"is_active": False}
+    )
+    assert result.status_code == 200 and not result.json()["is_active"]
